@@ -38,7 +38,7 @@ const fresh=()=>({coins:200,own:{},toque:0,coat:0,name:'Canadian NPC',boots:fals
 let wallet='',S=fresh();
 const KEY=()=>'npcTown2:'+(wallet||'guest');
 function load(){let v=null;try{v=JSON.parse(localStorage.getItem(KEY())||'null')}catch(e){}return v}
-const save=()=>{S.last=Date.now();try{localStorage.setItem(KEY(),JSON.stringify(S))}catch(e){}};
+const save=()=>{S.last=Date.now();if(!wallet)return;try{localStorage.setItem(KEY(),JSON.stringify(S))}catch(e){}};
 const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1e3).toFixed(1)+'K':''+Math.floor(n);
 const bcost=(l,o)=>l.type==='tower'?TOWER.cost:l.type==='stad'?STAD[0][1]:BIZ[o].cost;
 const earn=o=>{if(!o||!o.k)return 0;if(o.k==='stad')return STAD[o.l-1][2];const b=o.k==='tower'?TOWER:BIZ[o.k];return Math.round(b.pay*o.l*Math.pow(1.15,o.l-1))};
@@ -139,9 +139,11 @@ stick.onpointerdown=e=>{e.preventDefault();sid=e.pointerId;stick.setPointerCaptu
 stick.onpointermove=e=>{if(e.pointerId===sid)push(e)};
 stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=rest;addEventListener('blur',rest);
 $('me').onclick=()=>{mode=mode==='me'?'':'me';shown=''};$('sea').onclick=()=>{mode=mode==='season'?'':'season';shown=''};
-$('wal').onclick=async()=>{const p=window.phantom?.solana||window.solflare||window.solana;if(!p)return say('No wallet here. Playing as guest.');
- try{await p.connect();const k=p.publicKey.toString();save();const guest=S;wallet=k;S=load()||Object.assign(fresh(),guest);S.own=S.own||{};$('wal').textContent=k.slice(0,4)+'...'+k.slice(-4);idle();save();shown='';say('Saved to this wallet')}catch(e){}};
+const provider=()=>window.phantom?.solana||window.solflare||window.solana;
+function use(p){const k=p.publicKey.toString();if(k===wallet)return;save();const was=wallet,guest=S;wallet=k;const had=load();S=Object.assign(fresh(),had||(was?{}:guest));$('wal').textContent=k.slice(0,4)+'...'+k.slice(-4);idle();save();shown='';say(had?'Welcome back':'Saved to this wallet')}
+$('wal').onclick=async()=>{const p=provider();if(!p)return say('No wallet here. Guests do not save.');try{await p.connect();use(p)}catch(e){}};
 addEventListener('pagehide',save);
-const had=load();if(had)S=Object.assign(fresh(),had);else{try{const o=JSON.parse(localStorage.getItem('npcTown1')||'null');if(o)for(const k of ['coins','toque','coat','name','boots','dog'])if(k in o)S[k]=o[k]}catch(e){}}
-say('Walk onto a lot to buy it');idle();requestAnimationFrame(frame);
+try{['npcTown1','npcTown2:guest'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+say('Connect a wallet to save your town');
+setTimeout(async()=>{const p=provider();if(p)try{await p.connect({onlyIfTrusted:true});use(p)}catch(e){}},400);requestAnimationFrame(frame);
 </script></body></html>
