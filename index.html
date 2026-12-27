@@ -10,8 +10,8 @@ button{font:inherit;font-weight:700;border:3px solid #0d0c1f;background:#fdf6e3;
 button:disabled{opacity:.45}
 #panel{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:min(92vw,360px);max-height:55vh;overflow:auto;background:#fdf6e3;color:#14132b;border:4px solid #0d0c1f;padding:12px;display:none}
 #panel h3{margin:0 0 6px}#panel button{display:block;width:100%;margin-top:6px;text-align:left}
-#pad{position:fixed;left:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,44px);grid-auto-rows:44px;gap:4px}
-#pad button{padding:0}
+#stick{position:fixed;left:16px;bottom:16px;width:120px;height:120px;border-radius:50%;border:3px solid #0d0c1f;background:rgba(253,246,227,.55);touch-action:none;user-select:none;-webkit-user-select:none}
+#stick i{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;border:3px solid #0d0c1f;background:#d7263d;pointer-events:none}
 #btns{position:fixed;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 #map{position:fixed;right:10px;top:52px;width:150px;height:112px;border:3px solid #0d0c1f}@media(max-width:600px){#map{width:104px;height:78px;top:96px}}
 #panel small{display:block;margin-top:6px}
@@ -20,7 +20,7 @@ button:disabled{opacity:.45}
 <div id="hud"><span class="chip" id="bank"></span><span class="chip" id="inc"></span><span class="chip" id="prog"></span><span class="chip" id="msg"></span></div>
 <canvas id="map" width="120" height="90" style="height:auto"></canvas>
 <div id="panel"></div>
-<div id="pad"><span></span><button data-k="up" aria-label="up">&#9650;</button><span></span><button data-k="left" aria-label="left">&#9664;</button><span></span><button data-k="right" aria-label="right">&#9654;</button><span></span><button data-k="down" aria-label="down">&#9660;</button></div>
+<div id="stick" aria-label="move stick"><i></i></div>
 <div id="btns"><button id="wal">Connect wallet</button><button id="sea">Season</button><button id="me">My NPC</button></div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
@@ -109,8 +109,8 @@ function minimap(){mm.fillStyle='#dfe9f3';mm.fillRect(0,0,120,90);mm.fillStyle='
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;auto+=dt;
  if(Date.now()-S.last>30000)idle();
  S.coins+=income()*dt/10;
- let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);const moving=dx||dy,sp=(S.boots?150:90)*dt/(dx&&dy?1.41:1);
- if(dx&&!solid(S.x+dx*sp+dx*4,S.y+5))S.x+=dx*sp;if(dy&&!solid(S.x,S.y+dy*sp+(dy>0?7:1)))S.y+=dy*sp;
+ let dx=jx||((keys.right?1:0)-(keys.left?1:0)),dy=jy||((keys.down?1:0)-(keys.up?1:0));const moving=dx||dy,sp=(S.boots?150:90)*dt/Math.max(1,Math.hypot(dx,dy));
+ if(dx&&!solid(S.x+dx*sp+Math.sign(dx)*4,S.y+5))S.x+=dx*sp;if(dy&&!solid(S.x,S.y+dy*sp+(dy>0?7:1)))S.y+=dy*sp;
  for(let i=picks.length;i--;){const p=picks[i];if(Math.abs(p.x-S.x)<10&&Math.abs(p.y-S.y)<10){picks.splice(i,1);const n=worth(p);S.coins+=n;say('+'+fmt(n)+(p.syr?' maple syrup':' maple leaf'));setTimeout(()=>drop(p.syr),8000)}}
  if(auto>=3){auto=0;save()}else S.last=Date.now();
  const tx=S.x/T,ty=S.y/T;const li=LOTS.findIndex(l=>inRect(tx,ty,l,.6));near=li>=0?{id:li}:inRect(tx,ty,STORE,1.2)?{id:'store'}:null;ui();
@@ -132,7 +132,12 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;auto+=
 const MAP={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
 for(const [ev,v] of [['keydown',true],['keyup',false]])addEventListener(ev,e=>{if(e.target.id==='nm')return;const k=MAP[e.key]||MAP[e.key.toLowerCase()];if(k){keys[k]=v;e.preventDefault()}});
 addEventListener('blur',()=>keys={});
-document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;b.onpointerdown=e=>{e.preventDefault();keys[k]=true};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false});
+const stick=$('stick'),knob=stick.firstElementChild;let jx=0,jy=0,sid=null;
+const push=e=>{const r=stick.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/40,y=(e.clientY-r.top-r.height/2)/40;const d=Math.hypot(x,y);if(d>1){x/=d;y/=d}knob.style.transform=`translate(${x*34}px,${y*34}px)`;jx=Math.abs(x)<.25?0:x;jy=Math.abs(y)<.25?0:y};
+const rest=()=>{sid=null;jx=jy=0;knob.style.transform=''};
+stick.onpointerdown=e=>{e.preventDefault();sid=e.pointerId;stick.setPointerCapture(sid);push(e)};
+stick.onpointermove=e=>{if(e.pointerId===sid)push(e)};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=rest;addEventListener('blur',rest);
 $('me').onclick=()=>{mode=mode==='me'?'':'me';shown=''};$('sea').onclick=()=>{mode=mode==='season'?'':'season';shown=''};
 $('wal').onclick=async()=>{const p=window.phantom?.solana||window.solflare||window.solana;if(!p)return say('No wallet here. Playing as guest.');
  try{await p.connect();const k=p.publicKey.toString();save();const guest=S;wallet=k;S=load()||Object.assign(fresh(),guest);S.own=S.own||{};$('wal').textContent=k.slice(0,4)+'...'+k.slice(-4);idle();save();shown='';say('Saved to this wallet')}catch(e){}};
